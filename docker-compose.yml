@@ -1,0 +1,102 @@
+version: '3.8'
+
+services:
+
+  # ══════════════════════════════════════════════════
+  # ZOOKEEPER
+  # Zookeeper est le "gestionnaire" de Kafka.
+  # Kafka en a besoin pour fonctionner.
+  # Il garde la liste des brokers, des topics, etc.
+  # ══════════════════════════════════════════════════
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  # ══════════════════════════════════════════════════
+  # KAFKA
+  # Le bus de messages entre les microservices.
+  # depends_on : démarre APRÈS Zookeeper
+  # ══════════════════════════════════════════════════
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+
+      # PLAINTEXT     = accès depuis ta machine (localhost:9092)
+      # PLAINTEXT_INT = accès depuis les autres conteneurs Docker
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  # ══════════════════════════════════════════════════
+  # POSTGRESQL — product-service
+  # Chaque microservice a SA PROPRE base de données.
+  # C'est la règle des microservices.
+  # ══════════════════════════════════════════════════
+  postgres-product:
+    image: postgres:15
+    container_name: postgres-product
+    environment:
+      POSTGRES_DB: productdb       # nom de la base créée automatiquement
+      POSTGRES_USER: adeo          # nom d'utilisateur
+      POSTGRES_PASSWORD: adeo123   # mot de passe
+    ports:
+      - "5432:5432"                # port local : port conteneur
+    volumes:
+      # Les données survivent au redémarrage du conteneur
+      - postgres_product_data:/var/lib/postgresql/data
+
+  # ══════════════════════════════════════════════════
+  # POSTGRESQL — servicing-service
+  # Port différent (5433) pour éviter les conflits
+  # ══════════════════════════════════════════════════
+  postgres-servicing:
+    image: postgres:15
+    container_name: postgres-servicing
+    environment:
+      POSTGRES_DB: servicingdb
+      POSTGRES_USER: adeo
+      POSTGRES_PASSWORD: adeo123
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_servicing_data:/var/lib/postgresql/data
+
+  # ══════════════════════════════════════════════════
+  # POSTGRESQL — pricing-service
+  # ══════════════════════════════════════════════════
+  postgres-pricing:
+    image: postgres:15
+    container_name: postgres-pricing
+    environment:
+      POSTGRES_DB: pricingdb
+      POSTGRES_USER: adeo
+      POSTGRES_PASSWORD: adeo123
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_pricing_data:/var/lib/postgresql/data
+
+# ══════════════════════════════════════════════════
+# VOLUMES
+# Stockage persistant des données PostgreSQL.
+# Sans ça, toutes les données sont perdues
+# à chaque redémarrage du conteneur.
+# ══════════════════════════════════════════════════
+volumes:
+  postgres_product_data:
+  postgres_servicing_data:
+  postgres_pricing_data:
